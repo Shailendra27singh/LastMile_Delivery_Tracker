@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
+enum OrderType {
+  B2B
+  B2C
+}
+
+enum PaymentType {
+  PREPAID
+  COD
+}
+
+enum OrderStatus {
+  CREATED
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RESCHEDULED
+}
+
+enum AgentAvailability {
+  AVAILABLE
+  BUSY
+  OFFLINE
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String
+  role          Role     @default(CUSTOMER)
+  phone         String?
+  createdAt     DateTime @default(now())
+  orders        Order[]  @relation("CustomerOrders")
+  assigned      Order[]  @relation("AssignedOrders")
+  tracking      TrackingEvent[]
+  agentProfile  Agent?
+}
+
+model Agent {
+  id           String @id @default(cuid())
+  userId       String @unique
+  currentLat   Float?
+  currentLng   Float?
+  zoneId       String?
+  availability AgentAvailability @default(AVAILABLE)
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zone         Zone? @relation(fields: [zoneId], references: [id])
+}
+
+model Zone {
+  id        String @id @default(cuid())
+  name      String @unique
+  minLat    Float
+  maxLat    Float
+  minLng    Float
+  maxLng    Float
+  agents    Agent[]
+  pickupOrders Order[] @relation("PickupZone")
+  dropOrders   Order[] @relation("DropZone")
+  rates     RateCard[]
+}
+
+model RateCard {
+  id             String    @id @default(cuid())
+  orderType      OrderType
+  zoneFromId     String
+  zoneToId       String
+  baseRate       Float
+  perKgRate      Float
+  codSurcharge   Float     @default(0)
+  zoneFrom       Zone      @relation(fields: [zoneFromId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+  @@index([zoneFromId, zoneToId, orderType])
+}
+
+model Order {
+  id             String      @id @default(cuid())
+  customerId     String
+  agentId        String?
+  pickupAddress  String
+  dropAddress    String
+  pickupLat      Float
+  pickupLng      Float
+  dropLat        Float
+  dropLng        Float
+  lengthCm       Float
+  widthCm        Float
+  heightCm       Float
+  actualWeightKg Float
+  volumetricKg   Float
+  billableKg     Float
+  orderType      OrderType
+  paymentType    PaymentType
+  charge         Float
+  status         OrderStatus @default(CREATED)
+  rescheduleDate DateTime?
+  pickupZoneId   String
+  dropZoneId     String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  customer       User @relation("CustomerOrders", fields: [customerId], references: [id])
+  agent          User? @relation("AssignedOrders", fields: [agentId], references: [id])
+  pickupZone     Zone @relation("PickupZone", fields: [pickupZoneId], references: [id])
+  dropZone       Zone @relation("DropZone", fields: [dropZoneId], references: [id])
+  tracking       TrackingEvent[]
+  @@index([status, pickupZoneId, dropZoneId, agentId])
+}
+
+model TrackingEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  status    OrderStatus
+  actorId   String
+  note      String?
+  createdAt DateTime @default(now())
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor     User @relation(fields: [actorId], references: [id])
+  @@index([orderId, createdAt])
+}
